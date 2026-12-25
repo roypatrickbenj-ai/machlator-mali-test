@@ -1,0 +1,45 @@
+name: build-machlator-074-native
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Rebuild the project zip from its parts and unzip it
+        run: |
+          cat machlator-074-native.zip.part* > project.zip
+          unzip -q -o project.zip
+          rm project.zip
+
+      - name: Join the 0_5_74 APK parts and check the result
+        env:
+          APK_SHA256: 1838979d31f3b48ef7c8c16c85d633a27ecdf0ca2ca1689a0d8b545e7f0b7190
+        run: |
+          mkdir -p out
+          cat input/Machlator-0_5_74.apk.part* > out/base.apk
+          echo "$APK_SHA256  out/base.apk" | sha256sum -c -
+
+      - name: Swap in the 0.5.89 movie libraries
+        run: python3 tools/swap_libs.py out/base.apk input/donor out/unsigned.apk
+
+      - name: Align and sign
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: bash tools/sign.sh out/unsigned.apk out/Machlator-074-native-signed.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: machlator-074-native
+          path: out/Machlator-074-native-signed.apk
+          if-no-files-found: error
